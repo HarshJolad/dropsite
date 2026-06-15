@@ -156,6 +156,22 @@ function initClipboard() {
             () => { clipInput.value = ""; }
         );
 
+    // Fix 2: Ctrl+Enter / Cmd+Enter to save
+    clipInput.addEventListener("keydown", e => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+            saveClipboard();
+        }
+    });
+
+    // Fix 3: Realtime — reload on any change to clipboard table
+    sb.channel("clipboard-changes")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "clipboard" },
+            () => loadClipboard()
+        )
+        .subscribe();
+
     loadClipboard();
 }
 

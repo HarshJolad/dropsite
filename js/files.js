@@ -262,8 +262,21 @@ async function initFiles() {
 
     fileInput.addEventListener(
         "change",
-        () => uploadFiles([...fileInput.files])
+        () => {
+            uploadFiles([...fileInput.files]);
+            // Fix 4: reset so re-uploading the same file triggers change event
+            fileInput.value = "";
+        }
     );
+
+    // Fix 3: Realtime — reload file list on any change to file_registry
+    sb.channel("file-registry-changes")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "file_registry" },
+            () => loadFiles()
+        )
+        .subscribe();
 
     await loadFiles();
 }
