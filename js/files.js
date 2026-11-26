@@ -1,10 +1,19 @@
 let files = [];
+let selectedFileId = null;
+let copiedFile = null;
 
 const dropZone =
     document.getElementById("dropZone");
 
 const fileInput =
     document.getElementById("fileInput");
+
+function isTypingTarget(el) {
+    const tag = el?.tagName;
+    return tag === "TEXTAREA"
+        || tag === "INPUT"
+        || el?.isContentEditable;
+}
 
 function generateId() {
 
@@ -198,8 +207,13 @@ function renderFiles() {
                     .from("files")
                     .getPublicUrl(file.storage_name);
 
+            const selected =
+                String(file.id) === String(selectedFileId)
+                    ? " selected"
+                    : "";
+
             return `
-                <div class="file-item">
+                <div class="file-item${selected}" data-id="${file.id}">
 
                     <span class="file-name">
                         ${escapeHtml(file.original_name)}
@@ -236,7 +250,146 @@ function renderFiles() {
 }
 
 
+function filesFromClipboardEvent(e) {
+    const fromList = [...(e.clipboardData?.files || [])]
+        .filter(f => f && f.size);
+
+    if (fromList.length)
+        return fromList;
+
+    const fromItems = [];
+
+    for (const item of e.clipboardData?.items || []) {
+        if (item.kind !== "file")
+            continue;
+
+        const file = item.getAsFile();
+
+        if (file && file.size)
+            fromItems.push(file);
+    }
+
+    return fromItems;
+}
+
+function publicUrlFor(file) {
+    const { data } =
+        sb.storage
+            .from("files")
+            .getPublicUrl(file.storage_name);
+
+    return data.publicUrl;
+}
+
+async function copySelectedFile() {
+    const file = files.find(
+        f => String(f.id) === String(selectedFileId)
+    );
+
+    if (!file)
+        return;
+
+    copiedFile = file;
+
+    try {
+        const response = await fetch(publicUrlFor(file));
+
+        if (!response.ok)
+            throw new Error("fetch failed");
+
+        const blob = await response.blob();
+        const type = blob.type || "application/octet-stream";
+
+        await navigator.clipboard.write([
+            new ClipboardItem({ [type]: blob })
+        ]);
+
+        showToast("copied");
+
+    } catch (err) {
+        console.error(err);
+        showToast("copied");
+    }
+}
+
+async function duplicateCopiedFile() {
+    if (!copiedFile)
+        return;
+
+    try {
+        const response = await fetch(publicUrlFor(copiedFile));
+
+        if (!response.ok)
+            throw new Error("fetch failed");
+
+        const blob = await response.blob();
+
+        await uploadFiles([
+            new File(
+                [blob],
+                copiedFile.original_name,
+                { type: blob.type || "application/octet-stream" }
+            )
+        ]);
+
+    } catch (err) {
+        console.error(err);
+        showToast("paste failed");
+    }
+}
+
+async function pasteFiles(e) {
+    if (isTypingTarget(e.target))
+        return;
+
+    const pasted = filesFromClipboardEvent(e);
+
+    if (pasted.length) {
+        e.preventDefault();
+        await uploadFiles(pasted);
+        return;
+    }
+
+    if (copiedFile) {
+        e.preventDefault();
+        await duplicateCopiedFile();
+    }
+}
+
 async function initFiles() {
+
+    document
+        .getElementById("fileList")
+        .addEventListener("click", e => {
+            const item = e.target.closest(".file-item");
+
+            if (!item || e.target.closest(".file-actions"))
+                return;
+
+            selectedFileId = item.dataset.id;
+            renderFiles();
+        });
+
+    document.addEventListener("keydown", e => {
+        if (!(e.ctrlKey || e.metaKey))
+            return;
+
+        if (e.key.toLowerCase() !== "c")
+            return;
+
+        if (isTypingTarget(e.target))
+            return;
+
+        if (!selectedFileId)
+            return;
+
+        e.preventDefault();
+        copySelectedFile();
+    });
+
+    document.addEventListener("paste", e => {
+        pasteFiles(e);
+    });
 
     dropZone.addEventListener(
         "dragover",

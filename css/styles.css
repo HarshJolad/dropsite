@@ -189,6 +189,13 @@ main {
     padding: 10px 12px;
     background: var(--surface);
     border-radius: 3px;
+    cursor: pointer;
+    outline: 1px solid transparent;
+}
+
+.file-item.selected {
+    outline-color: var(--accent);
+    background: #142018;
 }
 
 .file-name {
